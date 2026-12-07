@@ -1,0 +1,17 @@
+apiVersion: 1
+
+datasources:
+  - name: Pipeline statistics
+    uid: stats-postgres
+    type: postgres
+    access: proxy
+    url: stats-db:5432
+    user: $__env{STATS_DB_USER}
+    secureJsonData:
+      password: $__env{STATS_DB_PASSWORD}
+    jsonData:
+      database: $__env{STATS_DB_NAME}
+      sslmode: disable
+      postgresVersion: 1600
+      timescaledb: false
+      minTimeInterval: 5m

@@ -1,0 +1,124 @@
+services:
+  mlflow-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${MLFLOW_DB_USER:-mlflow}
+      POSTGRES_PASSWORD: ${MLFLOW_DB_PASSWORD:?Set MLFLOW_DB_PASSWORD in .env}
+      POSTGRES_DB: ${MLFLOW_DB_NAME:-mlflow}
+    volumes:
+      - mlflow-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${MLFLOW_DB_USER:-mlflow} -d ${MLFLOW_DB_NAME:-mlflow}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  stats-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${STATS_DB_USER:-stats}
+      POSTGRES_PASSWORD: ${STATS_DB_PASSWORD:?Set STATS_DB_PASSWORD in .env}
+      POSTGRES_DB: ${STATS_DB_NAME:-metrics}
+    volumes:
+      - stats-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${STATS_DB_USER:-stats} -d ${STATS_DB_NAME:-metrics}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  mlflow:
+    build:
+      context: .
+      dockerfile: Dockerfile.mlflow
+    environment:
+      MLFLOW_BACKEND_STORE_URI: "postgresql+psycopg2://${MLFLOW_DB_USER:-mlflow}:${MLFLOW_DB_PASSWORD:?Set MLFLOW_DB_PASSWORD in .env}@mlflow-db:5432/${MLFLOW_DB_NAME:-mlflow}"
+    ports:
+      - "5000:5000"
+    volumes:
+      - ./mlartifacts:/mlartifacts
+    depends_on:
+      mlflow-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/health').read()"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  airflow:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: airflow standalone
+    environment:
+      AIRFLOW_HOME: /opt/airflow
+      AIRFLOW__CORE__EXECUTOR: SequentialExecutor
+      AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "False"
+      _AIRFLOW_WWW_USER_USERNAME: ${AIRFLOW_WWW_USER_USERNAME:-airflow}
+      _AIRFLOW_WWW_USER_PASSWORD: ${AIRFLOW_WWW_USER_PASSWORD:?Set AIRFLOW_WWW_USER_PASSWORD in .env}
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      STATISTICS_DATABASE_URL: "postgresql+psycopg2://${STATS_DB_USER:-stats}:${STATS_DB_PASSWORD:?Set STATS_DB_PASSWORD in .env}@stats-db:5432/${STATS_DB_NAME:-metrics}"
+      BINANCE_BASE_URL: ${BINANCE_BASE_URL:-https://data-api.binance.vision}
+      BOOTSTRAP_DAYS: ${BOOTSTRAP_DAYS:-30}
+      DATA_DIR: /opt/project/data
+    ports:
+      - "8080:8080"
+    volumes:
+      - airflow-home:/opt/airflow
+      - ./dags:/opt/airflow/dags
+      - ./data:/opt/project/data
+      - ./mlartifacts:/mlartifacts
+    depends_on:
+      stats-db:
+        condition: service_healthy
+      mlflow:
+        condition: service_healthy
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: uvicorn app.service:app --host 0.0.0.0 --port 8000
+    environment:
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      STATISTICS_DATABASE_URL: "postgresql+psycopg2://${STATS_DB_USER:-stats}:${STATS_DB_PASSWORD:?Set STATS_DB_PASSWORD in .env}@stats-db:5432/${STATS_DB_NAME:-metrics}"
+      DATA_DIR: /opt/project/data
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/opt/project/data
+      - ./mlartifacts:/mlartifacts
+    depends_on:
+      stats-db:
+        condition: service_healthy
+      mlflow:
+        condition: service_healthy
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:11.5.2
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD in .env}
+      STATS_DB_USER: ${STATS_DB_USER:-stats}
+      STATS_DB_PASSWORD: ${STATS_DB_PASSWORD:?Set STATS_DB_PASSWORD in .env}
+      STATS_DB_NAME: ${STATS_DB_NAME:-metrics}
+    ports:
+      - "3000:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      stats-db:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  airflow-home:
+  mlflow-db-data:
+  stats-db-data:
+  grafana-data:
