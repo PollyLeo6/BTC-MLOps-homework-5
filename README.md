@@ -2,6 +2,18 @@
 
 В этом проекте я использую пятиминутные свечи BTC/USDT с Binance. Пайплайн сам загружает данные, готовит из них CSV, обучает модель и сохраняет результаты. Airflow запускает его каждые пять минут.
 
+Немного мемов к теме проекта:
+
+<p align="center">
+  <img src="assets/meme-crypto-coins.png" alt="Мем-монеты" height="120">
+  &nbsp;&nbsp;
+  <img src="assets/meme-candle-dog.png" alt="Собака со свечой" height="120">
+  &nbsp;&nbsp;
+  <img src="assets/meme-mlops-stairs.png" alt="Ступени MLOps" height="120">
+  &nbsp;&nbsp;
+  <img src="assets/meme-market-dog.png" alt="Собака на фоне биржевого графика" height="120">
+</p>
+
 ## Как устроен пайплайн
 
 ```mermaid
