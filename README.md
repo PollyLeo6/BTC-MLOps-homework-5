@@ -4,33 +4,25 @@
 
 ## Как устроен пайплайн
 
-~~~mermaid
+```mermaid
 flowchart TB
-    subgraph collect["1. Сбор данных · каждые 5 минут"]
-        direction LR
-        A["Airflow"] --> B["Binance API<br/>свечи BTC/USDT по 5 минут"] --> C["Парсер и очистка<br/>JSON → проверка → дубликаты"] --> D["CSV-датасет<br/>признаки и целевое значение"]
-    end
+    A["Airflow: сбор каждые 5 минут"] --> B["Binance API: свечи BTC/USDT"]
+    B --> C["Парсер: разбор JSON и очистка"]
+    C --> D["CSV: свечи и признаки для модели"]
+    D --> E["После 12 новых свечей: Optuna и обучение"]
+    E --> F{"MAE кандидата ниже?"}
 
-    subgraph train["2. Обучение · после 12 новых свечей"]
-        direction LR
-        D --> E["Optuna и модель-кандидат"] --> F{"Сравнение MAE<br/>на свежих данных"}
-        F -->|"кандидат лучше"| G["Назначить новую версию<br/>champion в MLflow"]
-        F -->|"иначе"| H["Оставить текущую<br/>версию champion"]
-    end
+    E --> M["MLflow: модели, запуски и метрики"]
+    F --> M
+    F -->|Да| G["Назначить новую версию champion"]
+    F -->|Нет| H["Оставить текущий champion"]
+    G --> I["FastAPI: прогноз следующей свечи"]
+    H --> I
 
-    subgraph results["3. Метрики и прогноз"]
-        direction LR
-        G --> I["FastAPI<br/>прогноз следующей свечи"]
-        H --> I
-        J["Отдельная PostgreSQL<br/>история запусков и метрики"] --> K["Grafana<br/>дашборд"]
-    end
-
-    A --> J
+    A --> J["PostgreSQL: история запусков"]
     F --> J
-
-    classDef node font-size:17px,padding:12px;
-    class A,B,C,D,E,F,G,H,I,J,K node;
-~~~
+    J --> K["Grafana: дашборд"]
+```
 
 ### Что происходит при запуске
 
